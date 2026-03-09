@@ -1,0 +1,8 @@
+# OpenFOAM simulation output - don't push these
+[0-9]*/
+!0/
+0.orig/
+processor*/
+postProcessing/
+logs/
+*.foam
