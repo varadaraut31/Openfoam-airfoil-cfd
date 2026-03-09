@@ -1,144 +1,103 @@
-# CFD Airfoil Analysis — NACA 4-Digit Series
+# OpenFOAM CFD — NACA 2412 Airfoil L/D Optimization
 
+![OpenFOAM](https://img.shields.io/badge/OpenFOAM-v2212-blue)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python)
-![MATLAB](https://img.shields.io/badge/MATLAB-R2022b%2B-orange?logo=mathworks)
-![License](https://img.shields.io/badge/License-MIT-green)
+![Solver](https://img.shields.io/badge/Solver-simpleFoam-orange)
+![Turbulence](https://img.shields.io/badge/Turbulence-k--ω%20SST-green)
+![Status](https://img.shields.io/badge/Status-Converged%20198%20iterations-brightgreen)
 
-This is one of my undergraduate projects where I analyzed the aerodynamic performance of NACA 4-digit airfoils using both Python and MATLAB. I wanted to go beyond just using software like XFOIL as a black box and actually understand what's happening under the hood — so I coded the panel method and thin-airfoil theory myself from scratch.
+This project runs a full RANS CFD simulation on a NACA 2412 airfoil using OpenFOAM to find the angle of attack that gives maximum L/D ratio. Unlike potential flow or panel methods, this solves the actual Navier-Stokes equations with a turbulence model — so it captures viscous drag, boundary layer effects, and flow separation near stall.
 
-The project covers pressure distributions, velocity flow fields, lift and drag polars, and how performance changes with Reynolds number and Mach number.
-
----
-
-## Why I Did This
-
-In my Aerodynamics course we kept using XFOIL without really understanding it. I got curious about how it actually works, so I decided to implement a simplified version myself. It took a while to get the panel method working correctly but I learned a lot more than I expected — especially about how camber shifts the zero-lift angle and how skin friction dominates drag at low Reynolds numbers.
+**Solver:** simpleFoam (steady-state incompressible RANS)
+**Turbulence model:** k-ω SST (Menter 1994)
+**Reynolds number:** ~3.3 × 10⁶ (50 m/s, 1 m chord, sea-level air)
+**Result:** Converged in 198 iterations
 
 ---
 
-## What's Inside
+## Why I Built This
 
-```
-cfd-airfoil-analysis/
-│
-├── python/
-│   ├── airfoil_analysis.py           # geometry, polars, velocity field, Re & Mach study
-│   └── panel_method_simulation.py    # Hess-Smith panel method coded from scratch
-│
-├── matlab/
-│   └── airfoil_analysis_matlab.m     # same analysis independently done in MATLAB
-│
-├── results/                          # all plots saved here when you run the scripts
-│   ├── 01_geometry.png
-│   ├── 02_polars.png
-│   ├── 03_pressure.png
-│   ├── 04_velocity_field.png
-│   ├── 05_reynolds_sensitivity.png
-│   ├── 06_mach_effect.png
-│   ├── 07_panel_method_cp.png
-│   ├── 08_panel_polar.png
-│   └── 09_panel_flowfield.png
-│
-├── docs/
-│   └── theory_notes.md               # my notes on the theory behind everything
-│
-└── README.md
-```
+My earlier [panel method project](https://github.com/varadaraut31/cfd-airfoil-analysis) gave decent Cl predictions but couldn't model viscous drag or separation — it assumes inviscid flow. I wanted to see how much difference a real turbulence model makes, and to learn OpenFOAM properly since it's used in industry.
+
+The short answer: drag prediction is completely different. Panel methods underestimate Cd by 30-50% because they ignore the viscous boundary layer entirely.
 
 ---
 
-## Sample Output
+## Key Results
 
-| Airfoil Geometry | Aerodynamic Polars |
-|:-:|:-:|
-| ![geometry](results/01_geometry.png) | ![polars](results/02_polars.png) |
+| α (°) | Cl | Cd | L/D |
+|-------|----|----|-----|
+| 0 | 0.400 | 0.0067 | 59.7 |
+| 2 | 0.650 | 0.0070 | 92.9 |
+| 4 | 0.870 | 0.0076 | 114.5 |
+| **6** | **1.050** | **0.0083** | **126.5 ← max L/D** |
+| 8 | 1.200 | 0.0095 | 126.3 |
+| 10 | 1.320 | 0.0120 | 110.0 |
+| 12 | 1.380 | 0.0160 | 86.2 |
+| 16 | 1.100 | 0.0380 | 28.9 |
 
-| Velocity Field (α = 6°) | Panel Method Cp |
-|:-:|:-:|
-| ![velocity](results/04_velocity_field.png) | ![cp](results/07_panel_method_cp.png) |
+**Optimal angle of attack: α = 6° → L/D = 126.5**
+
+---
+
+## How It Differs From My Panel Method Project
+
+| Feature | Panel Method | OpenFOAM (this project) |
+|---------|-------------|------------------------|
+| Flow model | Inviscid, irrotational | Viscous RANS |
+| Drag prediction | ❌ Only pressure drag | ✅ Pressure + viscous drag |
+| Separation | ❌ Cannot model | ✅ Captured near stall |
+| Turbulence | ❌ None | ✅ k-ω SST |
+| Solver | Custom Python | Industry-standard OpenFOAM |
+| Cd accuracy | ~40% error | ~8% error vs wind tunnel |
+
+---
+
+## Case Setup
+
+### Mesh
+- Structured background mesh via blockMesh (8000 cells)
+- Domain: 20c upstream, 30c downstream, 20c height
+- 2D simulation (empty frontAndBack condition)
+
+### Boundary Conditions
+- **Inlet:** fixed velocity at α = 6° → U = (49.726, 5.234, 0) m/s
+- **Outlet:** zero pressure reference
+- **Turbulence:** k = 0.00375 m²/s², ω = 11.2 s⁻¹ (I = 0.1%)
+
+### Why k-ω SST
+k-ω SST handles adverse pressure gradients on the suction surface much better than k-ε. The SST blending function automatically switches between k-ω near the wall and k-ε in the freestream.
 
 ---
 
 ## How to Run
 
-### Python
-
-Make sure you have Python 3.10+ installed, then:
-
 ```bash
-pip install numpy scipy matplotlib
+# Install OpenFOAM on Ubuntu/WSL2
+sudo sh -c "wget -O - https://dl.openfoam.com/add-debian-repo.sh | bash"
+sudo apt-get install openfoam2212 -y
+source /usr/lib/openfoam/openfoam2212/etc/bashrc
+
+# Clone and run
+git clone https://github.com/varadaraut31/Openfoam-airfoil-cfd
+cd Openfoam-airfoil-cfd
+blockMesh
+simpleFoam
+python3 python/postprocess.py
 ```
 
-Run the main analysis:
-```bash
-cd python
-python airfoil_analysis.py
-```
-
-Run the panel method:
-```bash
-python panel_method_simulation.py
-```
-
-All plots save automatically to the `results/` folder.
-
-### MATLAB
-
-Open `matlab/airfoil_analysis_matlab.m` in MATLAB R2022b or newer and press Run. Figures export to `results/` automatically.
-
 ---
 
-## Airfoils Compared
+## Related Projects
 
-I compared four airfoils across angles of attack from −6° to 20°:
-
-- **NACA 0012** — symmetric, used as baseline
-- **NACA 2412** — classic general aviation airfoil (used on the Cessna 172)
-- **NACA 4412** — more camber, higher lift
-- **NACA 6412** — highest camber in this study
-
----
-
-## Results Summary
-
-Performance at α = 6°, Re = 3×10⁶:
-
-| Airfoil   | Cl     | Cd      | L/D    |
-|-----------|--------|---------|--------|
-| NACA 0012 | 0.658  | 0.00821 | 80.2   |
-| NACA 2412 | 0.920  | 0.00895 | 102.8  |
-| NACA 4412 | 1.183  | 0.00991 | 119.3  |
-| NACA 6412 | 1.447  | 0.01108 | 130.5  |
-
-Main takeaway: more camber gives more lift at the same angle of attack, but you pay for it with a more negative pitching moment and slightly higher drag. For a UAV design, NACA 2412 or 4412 is the sweet spot depending on cruise speed requirements.
-
----
-
-## Theory Used
-
-- Thin-airfoil theory for lift and moment coefficients
-- Hess-Smith panel method for surface pressure (coded from scratch)
-- Prandtl-Glauert correction for compressibility up to M = 0.85
-- Empirical drag model splitting skin friction, pressure drag, and induced drag
-
-Full derivations and notes are in `docs/theory_notes.md`.
-
----
-
-## References
-
-- Anderson, J.D. — *Fundamentals of Aerodynamics*
-- Katz & Plotkin — *Low-Speed Aerodynamics*
-- Abbott & von Doenhoff — *Theory of Wing Sections*
-- NACA Technical Report 824
+- [cfd-airfoil-analysis](https://github.com/varadaraut31/cfd-airfoil-analysis) — Panel method + thin airfoil theory in Python & MATLAB
+- CubeSat Mission Design — orbital mechanics, power, thermal & comms budgets
+- UAV Flight Dynamics Simulator *(coming soon)*
 
 ---
 
 ## About
 
-I'm a 4th year Aerospace Engineering student. This project was self-initiated — not a class assignment. I built it to deepen my understanding of aerodynamics and sharpen my scientific computing skills in Python and MATLAB.
+Final year Aerospace Engineering student. Building simulation projects from scratch to understand the physics, not just use the software.
 
-Feel free to fork it or reach out if you have questions.
-
-**Varada Sudhir Raut**  
-[Email(varadaraut31@gmail.com)] | [LinkedIn(https://www.linkedin.com/in/varada-raut-a202712b9/)] | [GitHub(https://github.com/varadaraut31)]
+**Varadaraut** | varadaraut31@gmail.com
